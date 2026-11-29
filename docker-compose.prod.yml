@@ -20,17 +20,17 @@ services:
     restart: unless-stopped
     # Host networking is the most reliable setup for the TURN relay (Linux hosts).
     network_mode: host
-    # .env for plain `docker compose`; stack.env is written by Portainer from the
-    # stack's "Environment variables". Both optional so either setup works.
-    env_file:
-      - path: .env
-        required: false
-      - path: stack.env
-        required: false
+    # Values come from .env (plain `docker compose`) or the stack's
+    # "Environment variables" (Portainer). No env_file, so no file is required.
     environment:
-      ROOMCAST_EXTERNAL_IP: "${ROOMCAST_EXTERNAL_IP:?set ROOMCAST_EXTERNAL_IP in .env}"
-      ROOMCAST_ADMIN_USER: "${ROOMCAST_ADMIN_USER:?set ROOMCAST_ADMIN_USER in .env}"
-      ROOMCAST_ADMIN_PASSWORD: "${ROOMCAST_ADMIN_PASSWORD:?set ROOMCAST_ADMIN_PASSWORD in .env}"
+      ROOMCAST_EXTERNAL_IP: "${ROOMCAST_EXTERNAL_IP:?set ROOMCAST_EXTERNAL_IP}"
+      ROOMCAST_ADMIN_USER: "${ROOMCAST_ADMIN_USER:?set ROOMCAST_ADMIN_USER}"
+      ROOMCAST_ADMIN_PASSWORD: "${ROOMCAST_ADMIN_PASSWORD:?set ROOMCAST_ADMIN_PASSWORD}"
+      ROOMCAST_TURN_PORT_RANGE: "${ROOMCAST_TURN_PORT_RANGE:-40000:40100}"
+      ROOMCAST_SERVER_TLS: "${ROOMCAST_SERVER_TLS:-false}"
+      ROOMCAST_TRUST_PROXY_HEADERS: "${ROOMCAST_TRUST_PROXY_HEADERS:-true}"
+      ROOMCAST_SERVER_ADDRESS: "${ROOMCAST_SERVER_ADDRESS:-127.0.0.1:5050}"
+      ROOMCAST_LOG_LEVEL: "${ROOMCAST_LOG_LEVEL:-info}"
     volumes:
       - roomcast-data:/data
 

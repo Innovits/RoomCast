@@ -17,6 +17,9 @@ services:
       args:
         VERSION: "${ROOMCAST_VERSION:-master}"
     image: roomcast:prod
+    # Always build from the repository; never try to pull roomcast:prod from a registry
+    # (Portainer's "pull and redeploy" would otherwise fail with "pull access denied").
+    pull_policy: build
     restart: unless-stopped
     # Host networking is the most reliable setup for the TURN relay (Linux hosts).
     network_mode: host

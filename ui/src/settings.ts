@@ -43,6 +43,26 @@ export interface PreferredCodec {
 }
 
 const SettingsKey = 'roomcastSettings';
+const NameCookie = 'roomcast_name';
+const NameCookieMaxAge = 60 * 60 * 24 * 365 * 2;
+
+/** The presenter name lives in a cookie so it is remembered on every visit. */
+const loadNameCookie = (): string | undefined => {
+    const match = document.cookie.split('; ').find((c) => c.startsWith(NameCookie + '='));
+    if (!match) return undefined;
+    try {
+        return decodeURIComponent(match.slice(NameCookie.length + 1)) || undefined;
+    } catch {
+        return undefined;
+    }
+};
+
+const saveNameCookie = (name: string | undefined) => {
+    const secure = window.location.protocol === 'https:' ? '; Secure' : '';
+    document.cookie = name
+        ? `${NameCookie}=${encodeURIComponent(name)}; Max-Age=${NameCookieMaxAge}; Path=/; SameSite=Lax${secure}`
+        : `${NameCookie}=; Max-Age=0; Path=/; SameSite=Lax${secure}`;
+};
 
 export const loadSettings = (): Settings => {
     const settings: Partial<Settings> = JSON.parse(localStorage.getItem(SettingsKey) ?? '{}') ?? {};
@@ -55,16 +75,17 @@ export const loadSettings = (): Settings => {
 
     if (settings && typeof settings === 'object') {
         return {
-            name: settings.name?.toString(),
+            name: loadNameCookie() ?? settings.name?.toString(),
             framerate: settings.framerate ?? defaults.framerate,
             preferCodec: settings.preferCodec ?? CodecDefault,
             width: settings.width ?? defaults.width,
             height: settings.height ?? defaults.height,
         };
     }
-    return defaults;
+    return {...defaults, name: loadNameCookie()};
 };
 
 export const saveSettings = (settings: Settings): void => {
+    saveNameCookie(settings.name);
     localStorage.setItem(SettingsKey, JSON.stringify(settings));
 };

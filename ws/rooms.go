@@ -3,7 +3,6 @@ package ws
 import (
 	"errors"
 	"fmt"
-	"math/rand"
 	"net"
 	"net/http"
 	"net/url"
@@ -11,7 +10,6 @@ import (
 
 	"github.com/Innovits/RoomCast/config"
 	"github.com/Innovits/RoomCast/turn"
-	"github.com/Innovits/RoomCast/util"
 	"github.com/gorilla/websocket"
 	"github.com/rs/xid"
 	"github.com/rs/zerolog/log"
@@ -41,7 +39,6 @@ func NewRooms(tServer turn.Server, managed ManagedRooms, conf config.Config) *Ro
 		turnServer: tServer,
 		managed:    managed,
 		config:     conf,
-		r:          rand.New(rand.NewSource(time.Now().Unix())),
 		upgrader: websocket.Upgrader{
 			ReadBufferSize:  1024,
 			WriteBufferSize: 1024,
@@ -68,7 +65,6 @@ type Rooms struct {
 	Incoming   chan ClientMessage
 	upgrader   websocket.Upgrader
 	config     config.Config
-	r          *rand.Rand
 	connected  map[xid.ID]string
 }
 
@@ -86,10 +82,6 @@ func (r *Rooms) CurrentRoom(info ClientInfo) (*Room, error) {
 	}
 
 	return room, nil
-}
-
-func (r *Rooms) RandUserName() string {
-	return util.NewUserName(r.r)
 }
 
 func (r *Rooms) Upgrade(w http.ResponseWriter, req *http.Request) {

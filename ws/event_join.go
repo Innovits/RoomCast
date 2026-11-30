@@ -71,7 +71,7 @@ func (e *Join) Execute(rooms *Rooms, current ClientInfo) error {
 
 	name := cleanName(e.UserName)
 	if name == "" {
-		name = rooms.RandUserName()
+		name = DefaultUserName
 	}
 
 	room.Users[current.ID] = &User{
@@ -101,3 +101,6 @@ func (e *Join) Execute(rooms *Rooms, current ClientInfo) error {
 	}
 	return nil
 }
+
+// DefaultUserName is used when someone joins without entering a name.
+const DefaultUserName = "Gast"

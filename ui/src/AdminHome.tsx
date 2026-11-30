@@ -23,21 +23,32 @@ export type AdminPage =
 
 const useSummary = () => {
     const [status, setStatus] = React.useState<Record<string, RoomStatus>>({});
-    const [devices, setDevices] = React.useState<{online: number; total: number}>();
+    const [devices, setDevices] = React.useState<{
+        online: number;
+        total: number;
+        /** All screens, kiosk or browser. */
+        screens: number;
+    }>();
     React.useEffect(() => {
         const load = () => {
             request<Record<string, RoomStatus>>('admin/api/status').then(
                 setStatus,
                 () => undefined
             );
-            request<{devices: {lastSeen: string}[]; now: string}>('admin/api/devices').then(
-                ({devices, now}) =>
+            request<{devices: {lastSeen: string; kiosk: boolean}[]; now: string}>(
+                'admin/api/devices'
+            ).then(
+                ({devices, now}) => {
+                    // Only installed kiosks count; a browser that opened a screen link is not one.
+                    const kiosks = devices.filter((d) => d.kiosk);
                     setDevices({
-                        total: devices.length,
-                        online: devices.filter(
+                        screens: devices.length,
+                        total: kiosks.length,
+                        online: kiosks.filter(
                             (d) => Date.parse(now) - Date.parse(d.lastSeen) < 150_000
                         ).length,
-                    }),
+                    });
+                },
                 () => undefined
             );
         };
@@ -135,7 +146,7 @@ export const AdminHome = ({
         {
             key: 'home.admin.step.screen',
             text: 'home.admin.step.screenText',
-            done: (devices?.total ?? 0) > 0,
+            done: (devices?.screens ?? 0) > 0,
             page: 'schermen',
         },
         {
@@ -190,7 +201,7 @@ export const AdminHome = ({
                 <Stat
                     icon={<TvIcon />}
                     value={devices ? `${devices.online}/${devices.total}` : '—'}
-                    label={t('home.admin.screens')}
+                    label={t('home.admin.kiosks')}
                     color="#22c55e"
                     onClick={() => go('schermen')}
                 />

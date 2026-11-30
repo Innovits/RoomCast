@@ -1,5 +1,5 @@
 import React from 'react';
-import {Box, IconButton, Tooltip, Typography} from '@mui/material';
+import {Box, CircularProgress, IconButton, Tooltip, Typography} from '@mui/material';
 import FullscreenIcon from '@mui/icons-material/Fullscreen';
 import FullscreenExitIcon from '@mui/icons-material/FullscreenExit';
 import LinkOffIcon from '@mui/icons-material/LinkOff';
@@ -115,20 +115,46 @@ const StreamVideo = ({
         }
     }, [element, muted, volume]);
     return (
+        <>
+            <Box
+                component="video"
+                ref={setElement}
+                playsInline
+                onPlaying={() => setPlaying(true)}
+                sx={{
+                    width: '100%',
+                    height: '100%',
+                    objectFit: 'contain',
+                    display: 'block',
+                    opacity: playing ? 1 : 0,
+                    transition: `opacity 500ms ${EASE}`,
+                }}
+            />
+            {!playing && <WaitingForPicture />}
+        </>
+    );
+};
+
+/** Shown until the first frame arrives, so the room never just sees a black screen. */
+const WaitingForPicture = () => {
+    const {t} = useI18n();
+    return (
         <Box
-            component="video"
-            ref={setElement}
-            playsInline
-            onPlaying={() => setPlaying(true)}
             sx={{
-                width: '100%',
-                height: '100%',
-                objectFit: 'contain',
-                display: 'block',
-                opacity: playing ? 1 : 0,
-                transition: `opacity 500ms ${EASE}`,
+                position: 'absolute',
+                inset: 0,
+                display: 'grid',
+                placeItems: 'center',
+                animation: `rc-tile-in 400ms ${EASE} 600ms both`,
             }}
-        />
+        >
+            <Box sx={{display: 'flex', alignItems: 'center', gap: 1.5, color: '#fff'}}>
+                <CircularProgress size={22} thickness={5} sx={{color: '#fff'}} />
+                <Typography sx={{fontSize: 22, fontWeight: 600}}>
+                    {t('display.waitingForPicture')}
+                </Typography>
+            </Box>
+        </Box>
     );
 };
 

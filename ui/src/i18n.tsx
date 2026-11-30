@@ -103,6 +103,7 @@ const nl = {
     'number.min': 'Minimaal {min}',
 
     'display.connecting': 'Verbinden met RoomCast…',
+    'display.waitingForPicture': 'Beeld wordt geladen…',
     'display.invalidLink.title': 'Ongeldige schermlink',
     'display.invalidLink.text':
         'Deze schermlink is niet (meer) geldig. Kopieer de schermlink opnieuw in het beheerportaal.',
@@ -271,7 +272,7 @@ const nl = {
     'devices.title': 'Schermen',
     'devices.subtitle':
         'Alle schermen die RoomCast tonen. Ze melden zich elke minuut; kiosk-apparaten kun je ook op afstand herstarten.',
-    'devices.onlineCount': '{count} van {total} online',
+    'devices.onlineCount': '{count} van {total} kiosks online',
     'devices.empty':
         'Nog geen schermen. Een scherm verschijnt hier zodra het een schermlink of overzichtslink opent.',
     'devices.online': 'Online',
@@ -327,7 +328,7 @@ const nl = {
     'home.admin.subtitleAll': 'Je beheert alle vestigingen, de huisstijl en de koppelingen.',
     'home.admin.subtitleLocations': 'Je beheert: {locations}.',
     'home.admin.live': 'live presentaties',
-    'home.admin.screens': 'schermen online',
+    'home.admin.kiosks': 'kiosks online',
     'home.admin.rooms': 'vergaderruimtes',
     'home.admin.locations': 'vestigingen',
     'home.admin.setup': 'Aan de slag',
@@ -682,6 +683,7 @@ const en: Record<Key, string> = {
     'number.min': 'At least {min}',
 
     'display.connecting': 'Connecting to RoomCast…',
+    'display.waitingForPicture': 'Loading picture…',
     'display.invalidLink.title': 'Invalid screen link',
     'display.invalidLink.text':
         'This screen link is not valid (anymore). Copy the screen link again in the admin panel.',
@@ -844,7 +846,7 @@ const en: Record<Key, string> = {
     'devices.title': 'Screens',
     'devices.subtitle':
         'All screens showing RoomCast. They report every minute; kiosk devices can also be restarted remotely.',
-    'devices.onlineCount': '{count} of {total} online',
+    'devices.onlineCount': '{count} of {total} kiosks online',
     'devices.empty':
         'No screens yet. A screen appears here as soon as it opens a screen link or overview link.',
     'devices.online': 'Online',
@@ -900,7 +902,7 @@ const en: Record<Key, string> = {
     'home.admin.subtitleAll': 'You manage all locations, the branding and the connections.',
     'home.admin.subtitleLocations': 'You manage: {locations}.',
     'home.admin.live': 'live presentations',
-    'home.admin.screens': 'screens online',
+    'home.admin.kiosks': 'kiosks online',
     'home.admin.rooms': 'meeting rooms',
     'home.admin.locations': 'locations',
     'home.admin.setup': 'Get started',

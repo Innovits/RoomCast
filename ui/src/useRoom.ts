@@ -45,6 +45,10 @@ export interface UseRoomOptions {
 const AUTH_PREFIX = 'auth: ';
 
 const RECONNECT_DELAY = 3000;
+/** How long a display waits for a presentation's picture before it reconnects. */
+const CONNECT_TIMEOUT = 15_000;
+/** How long a dropped connection may take to recover before the display reconnects. */
+const RECOVER_TIMEOUT = 8_000;
 
 // All media is relayed through the RoomCast TURN server ('relay'), so a
 // connection only works when both peers can reach the server on the network.
@@ -122,12 +126,15 @@ const clientSession = async ({
     send,
     done,
     onTrack,
+    onStuck,
 }: {
     sid: string;
     ice: ICEServer[];
     send: (e: OutgoingMessage) => void;
     onTrack: (s: MediaStream) => void;
     done: () => void;
+    /** The connection did not (re)connect in time; the caller should start over. */
+    onStuck: () => void;
 }): Promise<RTCPeerConnection> => {
     const peer = new RTCPeerConnection({iceTransportPolicy: 'relay', iceServers: ice});
     peer.onicecandidate = (event) => {
@@ -136,11 +143,29 @@ const clientSession = async ({
         }
         send({type: 'clientice', payload: {sid: sid, value: event.candidate}});
     };
+    // Without this the display shows a black tile for as long as the relay does not get through.
+    let stuck: number | undefined = window.setTimeout(onStuck, CONNECT_TIMEOUT);
+    const clearStuck = () => {
+        window.clearTimeout(stuck);
+        stuck = undefined;
+    };
     peer.onconnectionstatechange = (event) => {
         console.log('client change', event);
-        if (peer.connectionState === 'closed' || peer.connectionState === 'failed') {
-            peer.close();
-            done();
+        switch (peer.connectionState) {
+            case 'connected':
+                clearStuck();
+                return;
+            case 'disconnected':
+                // Often transient; only give up when it does not recover.
+                clearStuck();
+                stuck = window.setTimeout(onStuck, RECOVER_TIMEOUT);
+                return;
+            case 'closed':
+            case 'failed':
+                clearStuck();
+                peer.close();
+                done();
+                return;
         }
     };
 
@@ -257,6 +282,13 @@ export const useRoom = (roomId: string, role: Role, options: UseRoomOptions = {}
                             done: () => {
                                 delete client.current[sid];
                                 removeClientStream(sid);
+                            },
+                            onStuck: () => {
+                                // Start over: on rejoin the server opens new sessions for all shares.
+                                if (client.current[sid] && conn.current === ws) {
+                                    console.log('client session stuck, reconnecting', sid);
+                                    ws.close(4000, 'stuck');
+                                }
                             },
                             onTrack: (clientStream) =>
                                 setState((current) => ({

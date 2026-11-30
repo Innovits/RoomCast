@@ -152,7 +152,8 @@ export const DevicesPanel = ({rooms, locations}: {rooms: MeetingRoom[]; location
             (locationOf(a)?.name ?? '').localeCompare(locationOf(b)?.name ?? '') ||
             (a.name || a.id).localeCompare(b.name || b.id)
     );
-    const onlineCount = devices.filter(online).length;
+    const kiosks = devices.filter((d) => d.kiosk);
+    const onlineCount = kiosks.filter(online).length;
     const latest = data.kioskVersion;
     const outdated = (d: Device) => agent(d) && !!latest && d.kioskVersion !== latest;
     const toUpdate = devices.filter(outdated);
@@ -201,7 +202,7 @@ export const DevicesPanel = ({rooms, locations}: {rooms: MeetingRoom[]; location
                 )}
                 <Chip
                     color={onlineCount ? 'success' : 'default'}
-                    label={t('devices.onlineCount', {count: onlineCount, total: devices.length})}
+                    label={t('devices.onlineCount', {count: onlineCount, total: kiosks.length})}
                 />
             </Box>
 

@@ -49,6 +49,27 @@ const RECONNECT_DELAY = 3000;
 const CONNECT_TIMEOUT = 15_000;
 /** How long a dropped connection may take to recover before the display reconnects. */
 const RECOVER_TIMEOUT = 8_000;
+/** Time the displays get to show the pause before the presenter stops sending. */
+const PAUSE_DELAY = 300;
+/** Time the first new frames get after a pause before the displays show the video again. */
+const RESUME_DELAY = 250;
+
+/** The track each sender sends while the presenter is not paused. */
+const senderTracks = new WeakMap<RTCRtpSender, MediaStreamTrack>();
+
+/**
+ * Starts or stops sending media on a connection. Without a track the sender sends nothing at all,
+ * so the display keeps the last picture (instead of the black frames a disabled track sends).
+ */
+const setSending = (peer: RTCPeerConnection, sending: boolean) =>
+    peer.getSenders().forEach((sender) => {
+        const track = senderTracks.get(sender);
+        if (track) {
+            sender
+                .replaceTrack(sending ? track : null)
+                .catch((e) => console.log('replaceTrack', e));
+        }
+    });
 
 // All media is relayed through the RoomCast TURN server ('relay'), so a
 // connection only works when both peers can reach the server on the network.
@@ -58,12 +79,15 @@ const hostSession = async ({
     send,
     done,
     stream,
+    paused,
 }: {
     sid: string;
     ice: ICEServer[];
     send: (e: OutgoingMessage) => void;
     done: () => void;
     stream: MediaStream;
+    /** A display that joins during a pause gets nothing until the presenter continues. */
+    paused: boolean;
 }): Promise<RTCPeerConnection> => {
     const peer = new RTCPeerConnection({iceTransportPolicy: 'relay', iceServers: ice});
     peer.onicecandidate = (event) => {
@@ -81,7 +105,7 @@ const hostSession = async ({
         }
     };
 
-    stream.getTracks().forEach((track) => peer.addTrack(track, stream));
+    stream.getTracks().forEach((track) => senderTracks.set(peer.addTrack(track, stream), track));
 
     const preferCodec = resolveCodecPlaceholder(loadSettings().preferCodec);
     if (preferCodec) {
@@ -111,6 +135,10 @@ const hostSession = async ({
             console.log('Setting codec preferences', sortedCodecs);
             transceiver.setCodecPreferences(sortedCodecs);
         }
+    }
+
+    if (paused) {
+        setSending(peer, false);
     }
 
     const hostOffer = await peer.createOffer({offerToReceiveVideo: true});
@@ -160,10 +188,15 @@ const clientSession = async ({
                 clearStuck();
                 stuck = window.setTimeout(onStuck, RECOVER_TIMEOUT);
                 return;
-            case 'closed':
             case 'failed':
+                // Start over instead of silently dropping the presentation from the display.
                 clearStuck();
+                onStuck();
                 peer.close();
+                done();
+                return;
+            case 'closed':
+                clearStuck();
                 done();
                 return;
         }
@@ -192,6 +225,9 @@ export const useRoom = (roomId: string, role: Role, options: UseRoomOptions = {}
     const stream = React.useRef<MediaStream | undefined>(undefined);
     /** True once the server confirmed that we are sharing. */
     const confirmedStreaming = React.useRef(false);
+    /** The pause the presenter asked for last; leads over the server state, which lags behind. */
+    const paused = React.useRef<PauseMode | ''>('');
+    const pauseTimer = React.useRef<number | undefined>(undefined);
     const [state, setState] = React.useState<RoomState>({
         status: 'connecting',
         clientStreams: [],
@@ -205,6 +241,8 @@ export const useRoom = (roomId: string, role: Role, options: UseRoomOptions = {}
     }, []);
 
     const stopLocalStream = React.useCallback(() => {
+        window.clearTimeout(pauseTimer.current);
+        paused.current = '';
         Object.values(host.current).forEach((peer) => peer.close());
         host.current = {};
         stream.current?.getTracks().forEach((track) => track.stop());
@@ -266,11 +304,14 @@ export const useRoom = (roomId: string, role: Role, options: UseRoomOptions = {}
                         void hostSession({
                             sid: event.payload.id,
                             stream: stream.current,
+                            paused: !!paused.current,
                             ice: event.payload.iceServers,
                             send,
                             done: () => delete host.current[event.payload.id],
                         }).then((peer) => {
                             host.current[event.payload.id] = peer;
+                            // The presenter may have paused or continued while this was set up.
+                            setSending(peer, !paused.current);
                         });
                         return;
                     case 'clientsession': {
@@ -430,15 +471,27 @@ export const useRoom = (roomId: string, role: Role, options: UseRoomOptions = {}
 
     const pause = React.useCallback(
         (mode: PauseMode | '') => {
-            const tracks = stream.current?.getTracks() ?? [];
+            if (!stream.current) {
+                return;
+            }
+            // A quick freeze → continue (or the other way round) must not let an older step win.
+            window.clearTimeout(pauseTimer.current);
+            paused.current = mode;
+            const peers = () => Object.values(host.current);
             if (mode) {
                 // Tell the displays first (a frozen display keeps the last picture), then stop sending.
                 send({type: 'pause', payload: {mode}});
-                window.setTimeout(() => tracks.forEach((track) => (track.enabled = false)), 300);
+                pauseTimer.current = window.setTimeout(
+                    () => peers().forEach((peer) => setSending(peer, false)),
+                    PAUSE_DELAY
+                );
             } else {
-                tracks.forEach((track) => (track.enabled = true));
+                peers().forEach((peer) => setSending(peer, true));
                 // Give the first new frames a moment before the displays show them again.
-                window.setTimeout(() => send({type: 'pause', payload: {mode: ''}}), 250);
+                pauseTimer.current = window.setTimeout(
+                    () => send({type: 'pause', payload: {mode: ''}}),
+                    RESUME_DELAY
+                );
             }
         },
         [send]

@@ -197,6 +197,7 @@ const StreamTile = ({
     volume,
     strokes,
     paused,
+    stills,
     onClick,
 }: {
     stream: ClientStream;
@@ -206,23 +207,35 @@ const StreamTile = ({
     volume: number;
     strokes: React.RefObject<Stroke[]>;
     paused?: PauseMode;
+    /** Freeze pictures per stream; kept outside the tile so a new layout keeps them. */
+    stills: Map<string, string>;
     onClick?: () => void;
 }) => {
     const {t} = useI18n();
     const [video, setVideo] = React.useState<HTMLVideoElement | null>(null);
     const [still, setStill] = React.useState<string>();
     // Freeze: keep the last picture. Taken when the pause starts, before the presenter stops sending.
-    React.useEffect(() => {
-        if (paused !== 'freeze' || !video || !video.videoWidth) {
+    // A layout effect, so the live video never shows for a frame without the still on top.
+    React.useLayoutEffect(() => {
+        if (paused !== 'freeze') {
             setStill(undefined);
+            return;
+        }
+        const kept = stills.get(stream.id);
+        if (kept || !video || !video.videoWidth) {
+            setStill(kept);
             return;
         }
         const canvas = document.createElement('canvas');
         canvas.width = video.videoWidth;
         canvas.height = video.videoHeight;
         canvas.getContext('2d')?.drawImage(video, 0, 0);
-        setStill(canvas.toDataURL('image/jpeg', 0.92));
-    }, [paused, video]);
+        const taken = canvas.toDataURL('image/jpeg', 0.92);
+        stills.set(stream.id, taken);
+        setStill(taken);
+    }, [paused, video, stills, stream.id]);
+    // Without a picture (e.g. the display joined during the freeze) show the pause instead.
+    const covered = paused === 'black' || (paused === 'freeze' && !still);
     return (
         <Box
             onClick={onClick}
@@ -264,17 +277,13 @@ const StreamTile = ({
                 />
             )}
 
-            {paused === 'black' && (
+            {covered && (
                 <Box
                     sx={{
                         position: 'absolute',
-
                         inset: 0,
-
                         bgcolor: '#000',
-
                         display: 'grid',
-
                         placeItems: 'center',
                     }}
                 >
@@ -330,6 +339,7 @@ export const Display = ({room, branding}: {room: PublicRoom; branding: Branding}
     const landscape = useLandscape();
     const [focus, setFocus] = React.useState<string>();
     const [fullscreen, setFullscreen] = React.useState(!!document.fullscreenElement);
+    const stills = React.useRef(new Map<string, string>()).current;
     const c = brandColors(branding);
     useWakeLock();
     const {identify} = useDeviceHeartbeat({key: displayKey, room: room.id, kiosk});
@@ -375,6 +385,12 @@ export const Display = ({room, branding}: {room: PublicRoom; branding: Branding}
     const {cols, rows} = gridFor(visible.length, landscape);
     const live = streams.length > 0;
     annotations.prune(streams.map(({peer_id}) => peer_id));
+    const pausedOf = (peerId: string) => info?.users.find(({id}) => id === peerId)?.paused;
+    // A still belongs to one freeze; the next freeze takes a new picture.
+    for (const id of stills.keys()) {
+        const s = streams.find((stream) => stream.id === id);
+        if (!s || pausedOf(s.peer_id) !== 'freeze') stills.delete(id);
+    }
     const waiting = (info?.queue ?? []).map((q) => q.name);
 
     const statusPill =
@@ -450,7 +466,8 @@ export const Display = ({room, branding}: {room: PublicRoom; branding: Branding}
                             muted={display.muted}
                             volume={display.volume / 100}
                             strokes={annotations.refFor(s.peer_id)}
-                            paused={info?.users.find(({id}) => id === s.peer_id)?.paused}
+                            paused={pausedOf(s.peer_id)}
+                            stills={stills}
                             onClick={
                                 kiosk || spotlight || streams.length < 2
                                     ? undefined

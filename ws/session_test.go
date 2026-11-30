@@ -112,3 +112,46 @@ func TestPause(t *testing.T) {
 	room.stopSharing(rooms, presenter.ID)
 	require.Empty(t, presenter.Paused, "stopping the share ends the pause")
 }
+
+type fakeTurn struct{ disallowed []string }
+
+func (f *fakeTurn) Credentials(id string, _ net.IP) (string, string) { return id, "pw" }
+func (f *fakeTurn) Disallow(username string)                         { f.disallowed = append(f.disallowed, username) }
+
+func TestDisconnectClosesSessions(t *testing.T) {
+	rooms, room, _, _ := testRoom(&fakeRooms{})
+	rooms.turnServer = &fakeTurn{}
+	room.Users = map[xid.ID]*User{}
+	add := func(role Role) (*User, chan outgoing.Message) {
+		ch := make(chan outgoing.Message, 50)
+		u := &User{ID: xid.New(), Role: role, _write: ch}
+		room.Users[u.ID] = u
+		rooms.connected[u.ID] = room.ID
+		return u, ch
+	}
+	presenter, toPresenter := add(RoleShare)
+	display, _ := add(RoleView)
+	other, toOther := add(RoleView)
+	presenter.Streaming = true
+	sDisplay, sOther := xid.New(), xid.New()
+	room.Sessions[sDisplay] = &RoomSession{Host: presenter.ID, Client: display.ID}
+	room.Sessions[sOther] = &RoomSession{Host: presenter.ID, Client: other.ID}
+
+	// The display goes away: only its session ends and the presenter is told.
+	(&Disconnected{}).disconnect(rooms, display.ID, make(chan outgoing.Message, 1))
+	require.NotContains(t, room.Sessions, sDisplay)
+	require.Contains(t, room.Sessions, sOther)
+	require.Contains(t, drain(toPresenter), outgoing.Message(outgoing.EndShare(sDisplay)))
+
+	// The presenter goes away: the remaining display is told to drop the stream.
+	(&Disconnected{}).disconnect(rooms, presenter.ID, make(chan outgoing.Message, 1))
+	require.Empty(t, room.Sessions)
+	require.Contains(t, drain(toOther), outgoing.Message(outgoing.EndShare(sOther)))
+}
+
+func drain(ch chan outgoing.Message) (msgs []outgoing.Message) {
+	for len(ch) > 0 {
+		msgs = append(msgs, <-ch)
+	}
+	return msgs
+}

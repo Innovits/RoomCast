@@ -47,20 +47,19 @@ func (e *Disconnected) disconnect(rooms *Rooms, id xid.ID, write chan<- outgoing
 	room.leaveQueue(id)
 	usersLeftTotal.Inc()
 
-	for id, session := range room.Sessions {
+	// Close the sessions of the user that left and tell the other side.
+	// (sid must not shadow id: that made this loop never match, so sessions were never closed.)
+	for sid, session := range room.Sessions {
 		if bytes.Equal(session.Client.Bytes(), id.Bytes()) {
-			host, ok := room.Users[session.Host]
-			if ok {
-				host.WriteTimeout(outgoing.EndShare(id))
+			if host, ok := room.Users[session.Host]; ok {
+				host.WriteTimeout(outgoing.EndShare(sid))
 			}
-			room.closeSession(rooms, id)
-		}
-		if bytes.Equal(session.Host.Bytes(), id.Bytes()) {
-			client, ok := room.Users[session.Client]
-			if ok {
-				client.WriteTimeout(outgoing.EndShare(id))
+			room.closeSession(rooms, sid)
+		} else if bytes.Equal(session.Host.Bytes(), id.Bytes()) {
+			if client, ok := room.Users[session.Client]; ok {
+				client.WriteTimeout(outgoing.EndShare(sid))
 			}
-			room.closeSession(rooms, id)
+			room.closeSession(rooms, sid)
 		}
 	}
 
